@@ -758,25 +758,29 @@
         if((state.co||'SKAL')!=='SKAL' || state.grupo) return;
         if(!d || d.ok===false){ sec.style.display='none'; box.innerHTML=''; return; }
         sec.style.display='flex';
-        $('cobData').textContent=cobMi(d.total)+' em aberto';
-        // Aging do retrato (0-30, 31-60, 61-90, +90).
+        $('cobData').textContent=(d.acionavel?cobMi(d.acionavel)+' acionável':cobMi(d.total)+' em aberto');
+        // Aging da inadimplência de cliente (0-30, 31-60, 61-90, +90).
         var agH=(d.aging||[]).filter(function(a){return Number(a.s)>0;}).map(function(a){
           return '<div class="ecard"><div class="l">'+esc(a.faixa)+' d</div><div class="v">'+cobMi(a.s)+'</div></div>'; }).join('');
-        // Maiores devedores pelo VALOR VENCIDO (o acionável de verdade).
+        // Maiores acionáveis (valor vencido, por raiz de CNPJ).
         var mH=(d.maiores||[]).map(function(m){
-          var b=Number(m.pv)>=80?cobBadge(m.pv+'% vencido'):(Number(m.pv)>=40?cobBadge(m.pv+'% vencido'):'');
+          var b=Number(m.pv)>=40?cobBadge(m.pv+'% vencido'):'';
           return cobRow(m.nome, b, cobMi(m.saldo)); }).join('');
-        // 3 casos a tratar à parte (não régua comum).
+        // Falhas detectadas pelo app (inflam a carteira; não é cobrança de cliente).
+        var f=d.falhas||{}; var fr=function(l,v){ return v==null?'':'<div style="display:flex;justify-content:space-between;gap:10px;padding:4px 0"><span style="color:var(--muted)">'+l+'</span><b style="font-variant-numeric:tabular-nums">'+cobMi(v)+'</b></div>'; };
+        var fH=fr('Adiantamento lançado como receber (estornar)',f.adiantamento)+fr('Permuta (contábil, não cobrança)',f.permuta)+fr('Intragrupo (encontro de contas)',f.intragrupo)+fr('Baixa não lançada',f.ruido_baixa)+fr('Título velho nunca baixado (sanear)',f.residuo_morto);
+        // Casos de alto impacto (unificar filiais por CNPJ).
         var cH=(d.casos||[]).map(function(c){
           return '<div style="padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)">'+
             '<div style="display:flex;justify-content:space-between;gap:8px"><b>'+esc(c.cliente)+'</b><span style="font-variant-numeric:tabular-nums;font-weight:600">'+cobMi(c.total)+'</span></div>'+
             '<div style="font-size:12px;color:var(--muted);margin-top:2px">'+esc(c.nota)+'</div></div>'; }).join('');
         box.innerHTML='<div class="cob-card" style="background:var(--card,#141821);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:16px;cursor:pointer">'+
-          '<div class="ct">Inadimplência · retrato '+esc(d.data||'')+'</div>'+
-          '<div class="cv">'+cobMi(d.total)+'<small> · maiores vencidos somam '+cobMi(d.vencido_top)+'</small></div>'+
-          (agH?cobHead('Por faixa de atraso')+'<div class="ecards">'+agH+'</div>':'')+
-          (mH?cobHead('Maiores devedores (valor vencido)')+mH:'')+
-          (cH?cobHead('3 casos à parte (não régua comum)')+cH:'')+
+          '<div class="ct">Inadimplência de cliente · apurado '+esc(d.data||'')+'</div>'+
+          '<div class="cv">'+cobMi(d.total)+'<small> · acionável agora '+cobMi(d.acionavel)+' ('+(d.acionavel_cli||0)+' clientes) · a vencer '+cobMi(d.avencer)+'</small></div>'+
+          (agH?cobHead('Por faixa de atraso (cliente vencido)')+'<div class="ecards">'+agH+'</div>':'')+
+          (mH?cobHead('Maiores acionáveis (por raiz de CNPJ)')+mH:'')+
+          (fH?cobHead('Falhas detectadas pelo app (sanear)')+fH:'')+
+          (cH?cobHead('Casos de alto impacto')+cH:'')+
           '<div class="cta">toque para a análise do R.A.D.A.R. ›</div></div>';
         box.querySelector('.cob-card').onclick=function(){ openCobDrawer(d); };
       }).catch(function(){ sec.style.display='none'; });
@@ -785,7 +789,7 @@
     drawer.innerHTML='<div class="dh"><div class="di">💰</div><h3>Cobrança · tratativas</h3><button class="x">✕</button></div>'+
       '<div class="resp think" id="cobResp">‹ consultando o R.A.D.A.R.…</div>';
     backdrop.classList.add('show'); drawer.querySelector('.x').onclick=closeDrawer;
-    var q='Resuma a cobrança da SKAL em 2 camadas: (1) para decidir — a inadimplência total, o que é dívida antiga travada (+90) vs nova entrando (0-30), os 3 casos à parte (MRV judicial, Vanguarda permuta, Rivello nova permuta) e os maiores devedores por valor vencido; (2) técnica — as 3 ações prioritárias da régua. Separe Fato/Recomendação.';
+    var q='Com a apuração do RM de 12/12/2026, resuma a cobrança da SKAL em 2 camadas: (1) para decidir — a inadimplência de cliente (R$ 1,91 mi, 77% no +90), o acionável agora (R$ 636 mil, 128 clientes) vs a dívida antiga travada, e as falhas a sanear (adiantamento R$ 1,64 mi lançado como receber, permuta, intragrupo, R$ 20,79 mi de título velho nunca baixado); (2) técnica — as 3 ações prioritárias da régua e a unificação de filiais por CNPJ (Engecopi, MRV, Rivello). Separe Fato/Recomendação.';
     askBrain(q,function(t){ var r=$('cobResp'); if(r){ r.className='resp'; r.innerHTML=md(t);} });
   }
 
