@@ -648,31 +648,31 @@
     var f=FORNO||{}, L=f.live, pr=f.params||{meta:8,umidade:8,densidade:1.5};
     var link=f.url? '<a class="cta" href="'+esc(f.url)+'" target="_blank" rel="noopener" style="display:block;text-decoration:none">🔥 Abrir o painel do Forno ›</a>'
                   : '<div class="cta" style="opacity:.7">🔗 Falta ligar o app do Forno (configurar link)</div>';
-    var head='<div class="ct" style="display:flex;align-items:center;gap:8px">🔥 Forno · Areia &amp; Óleo <span class="c" style="font-weight:400">secagem de areia — insumo + energia</span></div>';
+    var combAtual=(L && L.combustivel==='oleo')?'óleo':'gás';
+    var head='<div class="ct" style="display:flex;align-items:center;gap:8px">🔥 Forno · Areia &amp; '+(combAtual==='gás'?'Gás':'Óleo')+' <span class="c" style="font-weight:400">secagem de areia — insumo + energia</span></div>';
     var body;
     if(L){
-      var meta=Number(pr.meta)||8, tol=Number(pr.tolerancia)||15, u=L.consumo_lton_ultimo, m=L.consumo_lton_medio;
-      var lim=meta*(1+tol/100);
+      // Shape gás-aware do _forno.live(): combustivel, unidade_consumo (kg/ton|L/ton),
+      // unidade_qtd (kg|L), consumo (mês de referência), preco, custo_ton, areiaSeca_ton.
+      var uc=L.unidade_consumo||'kg/ton', uq=L.unidade_qtd||'kg';
+      var meta=Number(pr.meta)||5, tol=Number(pr.tolerancia)||15, lim=meta*(1+tol/100);
+      var cons=L.consumo;
       var col=function(x){return x==null?'aten':(x<=meta?'ok':(x<=lim?'aten':'crit'));};
       var fmt=function(n){return n!=null?Number(n).toLocaleString('pt-BR'):'—';};
       var brl=function(n){return n!=null?('R$ '+Number(n).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})):'—';};
-      var brl0=function(n){return n!=null?('R$ '+Number(n).toLocaleString('pt-BR',{maximumFractionDigits:0})):'—';};
-      var stcol={ok:'ok',aten:'aten',crit:'crit',sem:'aten'}[L.status||'sem'];
-      var stx={ok:'dentro da meta',aten:'acima da meta (na tolerância)',crit:'acima do limite',sem:'sem L/ton'}[L.status||'sem'];
-      body='<div class="c" style="margin:0 2px 8px">Último turno: <b>'+esc(L.ultimo.data)+' · '+esc(L.ultimo.turno)+' · '+esc(L.ultimo.operador||'—')+'</b> — <span class="v-'+stcol+'">'+(u!=null?u.toFixed(2)+' L/ton · ':'')+stx+'</span></div>'+
+      var ref=L.consumo_mes?(' · referência '+String(L.consumo_mes).replace(/(\d{4})-(\d{2})/,'$2/$1')):'';
+      body='<div class="c" style="margin:0 2px 8px">Secagem a <b>'+combAtual+'</b>'+ref+(L.parcial?' · <span class="v-aten">número do período ainda parcial (combustível recém-iniciado)</span>':'')+'.</div>'+
         '<div class="ecards">'+
-        '<div class="ecard"><div class="l">Consumo médio</div><div class="v v-'+col(m)+'">'+(m!=null?m.toFixed(2):'—')+' <small>L/ton</small></div></div>'+
-        '<div class="ecard"><div class="l">Custo do óleo</div><div class="v v-aten">'+brl(L.custo_ton)+' <small>/ton</small></div></div>'+
+        '<div class="ecard"><div class="l">Consumo específico</div><div class="v v-'+col(cons)+'">'+(cons!=null?Number(cons).toLocaleString('pt-BR'):'—')+' <small>'+uc+'</small></div></div>'+
+        '<div class="ecard"><div class="l">Custo da secagem</div><div class="v v-aten">'+brl(L.custo_ton)+' <small>/t</small></div></div>'+
         '<div class="ecard"><div class="l">Areia seca (acum.)</div><div class="v v-ok">'+fmt(L.areiaSeca_ton)+' <small>t</small></div></div>'+
-        '<div class="ecard"><div class="l">Dentro da meta</div><div class="v v-'+(L.dentroMeta_pct!=null&&L.dentroMeta_pct>=70?'ok':'aten')+'">'+(L.dentroMeta_pct!=null?L.dentroMeta_pct+'%':'—')+'</div></div>'+
-        '<div class="ecard"><div class="l">Óleo recebido</div><div class="v v-aten">'+fmt(L.oleoRecebido_L)+' <small>L</small></div></div>'+
-        '<div class="ecard"><div class="l">Preço médio</div><div class="v v-ok">'+brl(L.preco_litro)+' <small>/L</small></div></div>'+
-        '<div class="ecard"><div class="l">Custo do óleo (período)</div><div class="v v-aten">'+brl0(L.custo_periodo)+'</div></div>'+
+        '<div class="ecard"><div class="l">Preço do '+combAtual+'</div><div class="v v-ok">'+brl(L.preco)+' <small>/'+uq+'</small></div></div>'+
         '<div class="ecard"><div class="l">Turnos</div><div class="v v-ok">'+fmt(L.turnos)+'</div></div>'+
+        '<div class="ecard"><div class="l">Abastecimentos</div><div class="v v-ok">'+fmt(L.recebimentos)+'</div></div>'+
         '</div>'+
-        '<div class="c" style="margin:6px 2px 0">Meta '+meta+' L/ton (tol. '+tol+'%) · '+L.turnos+' turnos · '+L.recebimentos+' recebimentos'+(L.ultimo_estimado?' · <span class="v-aten">L/ton do último turno estimado pela média</span>':'')+'</div>';
+        '<div class="c" style="margin:6px 2px 0">Meta '+meta+' '+uc+' · combustível atual: <b>'+combAtual+'</b> · '+fmt(L.turnos)+' turnos · '+fmt(L.recebimentos)+' abastecimentos. Custo aqui é só combustível (falta mão de obra, energia, manutenção e depreciação para o R$/t completo).</div>';
     } else {
-      body='<div class="c" style="margin:2px">Aguardando ligação com os dados do forno ao vivo. Parâmetros configurados: umidade '+(pr.umidade)+'% · densidade '+(pr.densidade)+' t/m³ · meta '+(pr.meta)+' L/ton. O forno controla a <b>areia seca</b> (principal insumo) e o <b>óleo</b> (energia da secagem) — os dois maiores custos variáveis.</div>';
+      body='<div class="c" style="margin:2px">Aguardando ligação com os dados do forno ao vivo (Painel do Forno). O forno agora seca a <b>gás</b> — controla a <b>areia seca</b> (principal insumo) e o <b>gás</b> (energia da secagem), os dois maiores custos variáveis. Parâmetros: umidade '+(pr.umidade)+'% · densidade '+(pr.densidade)+' t/m³ · meta '+(pr.meta)+' kg/ton.</div>';
     }
     return '<div class="chart" id="fornoCard">'+head+'<div class="cv"></div>'+body+link+
            '<div class="cta" id="fornoAnalise">📊 Análise do R.A.D.A.R.: custo de secagem e eficiência ›</div></div>';
@@ -692,12 +692,14 @@
       d.onclick=function(){openDrawer('prod',g.tit+' · '+c.nome,g.q,[{label:'🔮 Projeção',q:g.q+' Depois projete os próximos meses com premissas.'},{label:'✅ Ações',q:'Com base em '+g.tit+' da produção da '+c.nome+', quais as ações recomendadas, priorizadas?'}]);};
       pc.appendChild(d);});
     var fa=$('fornoAnalise'); if(fa){ fa.onclick=function(){
-      var L=(FORNO&&FORNO.live), pr=(FORNO&&FORNO.params)||{meta:8};
-      var ctx=L? ('Dados ao vivo do forno: consumo último '+L.consumo_lton_ultimo+' L/ton, médio '+L.consumo_lton_medio+' L/ton (meta '+pr.meta+'), areia seca acumulada '+L.areiaSeca_ton+' t, óleo consumido '+L.oleo_L+' L em '+L.turnos+' turnos.') : 'Ainda sem dados ao vivo do forno.';
-      openDrawer('prod','Forno · Areia & Óleo · '+c.nome,
-        'Aja como consultor de operações e custos. '+ctx+' Analise a eficiência da secagem de areia: consumo de óleo por tonelada vs meta, tendência, e o impacto no custo variável da produção de argamassa (a areia seca é o principal insumo). Aponte desperdício, oportunidades de redução de óleo e o que falta para fechar o custo de secagem por tonelada. Separe Fato / Cálculo / Interpretação / Recomendação.',
-        [{label:'⛽ Custo de secagem',q:'Calcule o custo de secagem por tonelada de areia no forno da '+c.nome+' (consumo L/ton × preço do óleo). Se faltar o preço do óleo, diga o que falta.'},
-         {label:'📉 Reduzir óleo',q:'Onde há desperdício de óleo no forno da '+c.nome+' e como reduzir o consumo L/ton em direção à meta?'},
+      var L=(FORNO&&FORNO.live), pr=(FORNO&&FORNO.params)||{meta:5};
+      var comb=(L&&L.combustivel==='oleo')?'óleo':'gás';
+      var uc=(L&&L.unidade_consumo)||'kg/ton', uq=(L&&L.unidade_qtd)||'kg';
+      var ctx=L? ('Dados ao vivo do forno (combustível atual: '+comb+'): consumo específico '+(L.consumo!=null?L.consumo:'?')+' '+uc+(L.consumo_mes?' (referência '+String(L.consumo_mes).replace(/(\d{4})-(\d{2})/,'$2/$1')+')':'')+', preço '+(L.preco!=null?'R$ '+L.preco+'/'+uq:'?')+', custo da secagem '+(L.custo_ton!=null?'R$ '+L.custo_ton+'/t':'?')+', areia seca acumulada '+(L.areiaSeca_ton!=null?L.areiaSeca_ton+' t':'?')+' em '+(L.turnos||'?')+' turnos'+(L.parcial?'. OBS: número do período ainda parcial (combustível recém-iniciado) — use a referência do mês fechado':'')+'.') : 'Ainda sem dados ao vivo do forno.';
+      openDrawer('prod','Forno · Areia & '+(comb==='gás'?'Gás':'Óleo')+' · '+c.nome,
+        'Aja como consultor de operações e custos. '+ctx+' O forno agora seca a '+comb+'. Analise a eficiência da secagem de areia: consumo de '+comb+' por tonelada vs meta, tendência, e o impacto no custo variável da produção de argamassa (a areia seca é o principal insumo). Aponte desperdício, oportunidades de redução de '+comb+' e o que falta para fechar o custo de secagem por tonelada. Não invente número — use só os dados ao vivo. Separe Fato / Cálculo / Interpretação / Recomendação.',
+        [{label:'⛽ Custo de secagem',q:'Calcule o custo de secagem por tonelada de areia no forno da '+c.nome+' (consumo '+uc+' × preço do '+comb+'). Se faltar o preço do '+comb+', diga o que falta.'},
+         {label:'📉 Reduzir '+comb,q:'Onde há desperdício de '+comb+' no forno da '+c.nome+' e como reduzir o consumo '+uc+' em direção à meta?'},
          {label:'🔗 Ligação com produção',q:'Como a areia seca do forno se conecta ao consumo de areia da produção de argamassa da '+c.nome+' (17.983 t)? Há coerência entre o que o forno seca e o que a produção consome?'}],
         chartFor('prod'));
     }; }
@@ -898,6 +900,7 @@
       $('logoutBtn').style.display=j.user?'block':'none';
       boot();
       loadForno();
+      scheduleRefresh();
       fireTick();
       // O vigia (IA) leva alguns segundos para varrer tudo; busca progressiva dos achados.
       vigiaScanning=true;
@@ -912,6 +915,22 @@
     fetch('/api/data?forno=1',{headers:AUTHTOK?{'x-radar-auth':AUTHTOK}:{}}).then(function(r){return r.json();}).then(function(j){
       if(j&&j.FORNO){ FORNO=j.FORNO; if(!state.grupo) applyMode(); }
     }).catch(function(){});
+  }
+  // Puxar da origem automaticamente (pedido do Jorge: pelo menos a cada 4 h).
+  // Forno = fonte ao vivo (Firebase) → repuxa a cada 30 min enquanto o app está aberto.
+  // Painel inteiro → repuxa /api/data a cada 4 h (pega forno fresco + qualquer deploy novo).
+  var _refreshArmed=false;
+  function scheduleRefresh(){
+    if(_refreshArmed) return; _refreshArmed=true;
+    setInterval(loadForno, 30*60*1000);
+    setInterval(function(){
+      fetch('/api/data',{headers:AUTHTOK?{'x-radar-auth':AUTHTOK}:{}}).then(function(r){return r.json();}).then(function(j){
+        if(!j||!j.payload) return;
+        DATA=j.payload.DATA||DATA; FORNO=j.payload.FORNO||FORNO;
+        var aberto=(typeof backdrop!=='undefined'&&backdrop&&backdrop.classList.contains('show'));
+        if(!aberto) applyMode();   // não re-renderiza por cima de um drawer aberto
+      }).catch(function(){});
+    }, 4*60*60*1000);
   }
   function doLogin(){
     var u=$('lgUser').value.trim(), p=$('lgPass').value; if(!u||!p){ $('lgErr').textContent='Informe usuário e senha.'; return; }
