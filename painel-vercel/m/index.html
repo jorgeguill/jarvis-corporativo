@@ -291,6 +291,9 @@
     <div class="sec" id="vigiaSec" style="display:none"><h2>Vigia · detectado sozinho</h2><span class="c" id="vigiaCount"></span></div>
     <div class="feed" id="vigiaBox"></div>
 
+    <div class="sec" id="cobSec" style="display:none"><h2>Cobrança · tratativas do app</h2><span class="c" id="cobData"></span></div>
+    <div id="cobBox"></div>
+
     <div class="sec" id="entradasSec"><h2>Entradas do dia</h2><span class="c" id="entData"></span></div>
     <div id="entradas"></div>
 
@@ -737,6 +740,69 @@
       }).catch(function(){});
   }
 
+  /* ---------- COBRANÇA · tratativas do app (lê /api/cobranca sobre a base completa) ---------- */
+  function cobMi(v){ v=Number(v)||0; var a=Math.abs(v);
+    if(a>=1e6) return 'R$ '+(v/1e6).toLocaleString('pt-BR',{maximumFractionDigits:2})+' mi';
+    return 'R$ '+(v/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil'; }
+  function cobBadge(txt){ return '<span style="font-size:11px;padding:1px 7px;border-radius:10px;background:rgba(87,182,255,.15);color:#57b6ff;white-space:nowrap">'+txt+'</span>'; }
+  function cobHead(t){ return '<div style="margin:13px 0 5px;font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)">'+t+'</div>'; }
+  function cobRow(nome,badge,val){ return '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)">'+
+    '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(nome)+'</span>'+(badge||'')+
+    '<span style="font-variant-numeric:tabular-nums;font-weight:600">'+val+'</span></div>'; }
+  function renderCobranca(){
+    var sec=$('cobSec'),box=$('cobBox'); if(!sec||!box) return;
+    if((state.co||'SKAL')!=='SKAL' || state.grupo){ sec.style.display='none'; box.innerHTML=''; return; }
+    fetch('/api/cobranca',{headers:AUTHTOK?{'x-radar-auth':AUTHTOK}:{}})
+      .then(function(r){ if(r.status===401){ return {ok:false}; } return r.json(); })
+      .then(function(d){
+        if((state.co||'SKAL')!=='SKAL' || state.grupo) return;
+        if(!d || d.ok===false){ sec.style.display='none'; box.innerHTML=''; return; }
+        sec.style.display='flex';
+        if(d.fonte!=='neon'){
+          $('cobData').textContent='snapshot';
+          box.innerHTML='<div class="ev" style="cursor:default;border-left-color:var(--gold)"><div class="tp" style="color:var(--gold)">Base completa ainda não carregada</div>'+
+            '<div class="tt">Carregue o titulos.csv no Neon (migração 003) e o app passa a tratar a lista inteira aqui — unificando filiais por CNPJ e detectando as falhas. Mostrando o snapshot atual.</div></div>';
+          box.querySelector('.ev').style.cursor='pointer';
+          box.querySelector('.ev').onclick=function(){ openCobDrawer(d); };
+          return;
+        }
+        $('cobData').textContent=cobMi(d.acionavel_total)+' acionável';
+        var ordem=['0-30','31-60','61-90','91-180','181-365','+365'];
+        var ag={}; (d.aging||[]).forEach(function(a){ ag[a.faixa]={n:Number(a.n),s:Number(a.s)}; });
+        var agH=ordem.filter(function(f){return ag[f];}).map(function(f){
+          return '<div class="ecard"><div class="l">'+f+' d</div><div class="v">'+cobMi(ag[f].s)+'</div><div class="l" style="opacity:.6">'+ag[f].n+' tít</div></div>'; }).join('');
+        var gH=(d.grupos||[]).slice(0,8).map(function(g){
+          var b=Number(g.nraiz)>1?cobBadge(g.nraiz+' CNPJs (grupo)'):(Number(g.ndoc)>1?cobBadge(g.ndoc+' CNPJs'):'');
+          return cobRow(g.nome||g.grupo_key, b, cobMi(g.saldo)); }).join('');
+        var filH=(d.filiais||[]).map(function(x){ return cobRow(x.nome, cobBadge(x.ndoc+' filiais'), cobMi(x.saldo)); }).join('');
+        var f=d.falhas||{}; var fl='';
+        function fr(lbl,val){ if(val==null) return ''; return '<div style="display:flex;justify-content:space-between;gap:10px;padding:4px 0"><span style="color:var(--muted)">'+lbl+'</span><b style="font-variant-numeric:tabular-nums">'+cobMi(val)+'</b></div>'; }
+        fl+=fr('Adiantamento lançado como receber (estornar)',f.adiant_val);
+        fl+=fr('Baixa não lançada / já pago',f.ruido_val);
+        fl+=fr('Permuta (contábil, não cobrança)',f.perm_val);
+        fl+=fr('Intragrupo (encontro de contas)',f.intra_val);
+        fl+=fr('NG em aberto (sequência própria, não casar com NFe)',f.ng_val);
+        box.innerHTML='<div class="cob-card" style="background:var(--card,#141821);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:16px;cursor:pointer">'+
+          '<div class="ct">Acionável agora</div>'+
+          '<div class="cv">'+cobMi(d.acionavel_total)+'<small> · '+(d.grupos||[]).length+' clientes · '+d.titulos+' títulos na base</small></div>'+
+          (agH?cobHead('Régua por faixa de atraso')+'<div class="ecards">'+agH+'</div>':'')+
+          (gH?cobHead('Maiores (unificado por cliente · CNPJs)')+gH:'')+
+          (filH?cobHead('Filiais unificadas (mesma raiz de CNPJ)')+filH:'')+
+          (fl?cobHead('Falhas detectadas pelo app')+fl:'')+
+          '<div class="cta">toque para a análise do R.A.D.A.R. ›</div></div>';
+        box.querySelector('.cob-card').onclick=function(){ openCobDrawer(d); };
+      }).catch(function(){ sec.style.display='none'; });
+  }
+  function openCobDrawer(d){
+    drawer.innerHTML='<div class="dh"><div class="di">💰</div><h3>Cobrança · tratativas</h3><button class="x">✕</button></div>'+
+      '<div class="resp think" id="cobResp">‹ consultando o R.A.D.A.R.…</div>';
+    backdrop.classList.add('show'); drawer.querySelector('.x').onclick=closeDrawer;
+    var q = (d&&d.fonte==='neon')
+      ? 'Com base na cobrança acionável da SKAL (lista completa no banco), resuma em 2 camadas: (1) para decidir — quanto é realmente acionável agora, o que é falha a corrigir (adiantamento mal-lançado, baixa não lançada, permuta, intragrupo) e os maiores clientes unificados por CNPJ; (2) técnica — as 3 ações prioritárias da régua. Separe Fato/Recomendação.'
+      : 'Explique a situação atual da cobrança da SKAL e as 3 ações prioritárias da régua.';
+    askBrain(q,function(t){ var r=$('cobResp'); if(r){ r.className='resp'; r.innerHTML=md(t);} });
+  }
+
   /* ---------- CONSELHO DE AGENTES (multiagente ao vivo) ---------- */
   function openConselhoPrompt(){
     drawer.innerHTML='<div class="dh"><div class="di">⚖️</div><h3>Convocar o Conselho</h3><button class="x">✕</button></div>'+
@@ -781,7 +847,7 @@
   function renderEmpresa(){
     $('coName').textContent=state.co;
     // Cada seção é isolada: se uma falhar, as outras continuam (nunca mais apagar o painel inteiro).
-    [renderCore,renderKpis,renderAgents,renderCoord,renderVigia,renderEntradas,renderProducao,renderCharts,renderAlerta,renderFeed,renderHoje,renderNote]
+    [renderCore,renderKpis,renderAgents,renderCoord,renderVigia,renderCobranca,renderEntradas,renderProducao,renderCharts,renderAlerta,renderFeed,renderHoje,renderNote]
       .forEach(function(fn){ try{ fn(); }catch(err){ try{ console.error('render '+(fn.name||'?')+' falhou:', err); }catch(e){} } });
   }
 
