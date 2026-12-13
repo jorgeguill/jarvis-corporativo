@@ -305,8 +305,8 @@
 
     <div id="alertaWrap"></div>
 
-    <div class="sec"><h2>R.A.D.A.R. identificou</h2><span class="c" id="evCount"></span></div>
-    <div class="feed" id="feed"></div>
+    <div class="sec" id="feedSec" style="display:none"><h2>R.A.D.A.R. identificou</h2><span class="c" id="evCount"></span></div>
+    <div class="feed" id="feed" style="display:none"></div>
 
     <div class="sec"><h2>Hoje</h2><span class="c">o que fazer agora</span></div>
     <div class="hoje" id="hoje"></div>
@@ -473,6 +473,7 @@
       d.innerHTML='<div class="ic"><svg viewBox="0 0 24 24">'+(ICON[a[0]]||ICON.est2)+'</svg></div><b>'+a[1]+'</b>'+(alerts.indexOf(a[0])>=0?'<span class="st" style="background:var(--crit);box-shadow:0 0 8px var(--crit)"></span>':'');
       d.onclick=function(){
         if(!c.dados){openDrawer(a[0],a[1]+' · '+c.nome,'Ainda não tenho dados da '+c.nome+'. O que eu precisaria para ativar e gerar o relatório da área de '+a[1]+'?',[]);return;}
+        if(a[0]==='cob' && (state.co||'SKAL')==='SKAL' && !state.grupo){ openCobFull(); return; }
         var rep='Gere o RELATÓRIO da área de '+a[1]+' da '+c.nome+', focando no que é da alçada de '+a[1]+'. Estruture como relatório com títulos: **Situação atual** (com os números reais que você tem), **Interpretação** (o que significam), **Riscos e pendências** e **Recomendações priorizadas**. Se faltar dado para esta área, diga o que falta em vez de inventar. Ponto de partida: '+a[2];
         openDrawer(a[0],'Relatório · '+a[1]+' · '+c.nome,rep,[
           {label:'🔮 Projeção',q:'Projete os próximos 3 a 6 meses da área de '+a[1]+' da '+c.nome+', com premissas explícitas e cenários.'},
@@ -482,11 +483,9 @@
       el.appendChild(d);});
   }
   function renderFeed(){
-    var c=co();$('evCount').textContent=c.dados?(c.eventos.length+' eventos'):'';
-    var el=$('feed');el.innerHTML='';
-    if(!c.dados){el.innerHTML='<div class="ev" style="cursor:default;border-left-color:var(--dim)"><div class="tp" style="color:var(--dim)">Sem dados</div><div class="tt">Assim que você enviar os dados da '+c.nome+', o R.A.D.A.R. passa a identificar eventos automaticamente aqui.</div></div>';return;}
-    c.eventos.forEach(function(e){var d=document.createElement('div');d.className='ev '+e.t;d.innerHTML='<div class="tp">'+e.tp+'</div><div class="tt">'+e.tt+'</div>';
-      d.onclick=function(){openDrawer('comp',e.tp+' · '+c.nome,e.q,[{label:'Ação recomendada',q:e.q+' Qual a ação recomendada?'}]);};el.appendChild(d);});
+    // Home enxuta: os eventos não ficam mais expostos em parede de texto.
+    // Eles continuam alimentando o contexto da IA (Coordenador, Conselho, relatório de cada botão).
+    var sec=$('feedSec'),el=$('feed'); if(sec)sec.style.display='none'; if(el){el.style.display='none';el.innerHTML='';}
   }
   function renderHoje(){
     var c=co(),el=$('hoje');el.innerHTML='';
@@ -749,48 +748,47 @@
   function cobRow(nome,badge,val){ return '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)">'+
     '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(nome)+'</span>'+(badge||'')+
     '<span style="font-variant-numeric:tabular-nums;font-weight:600">'+val+'</span></div>'; }
+  function cobCardInner(d){
+    // Aging da inadimplência de cliente (0-30, 31-60, 61-90, +90).
+    var agH=(d.aging||[]).filter(function(a){return Number(a.s)>0;}).map(function(a){
+      return '<div class="ecard"><div class="l">'+esc(a.faixa)+' d</div><div class="v">'+cobMi(a.s)+'</div></div>'; }).join('');
+    // Maiores acionáveis (valor vencido, por raiz de CNPJ).
+    var mH=(d.maiores||[]).map(function(m){
+      var b=Number(m.pv)>=40?cobBadge(m.pv+'% vencido'):'';
+      return cobRow(m.nome, b, cobMi(m.saldo)); }).join('');
+    // Falhas detectadas pelo app (inflam a carteira; não é cobrança de cliente).
+    var f=d.falhas||{}; var fr=function(l,v){ return v==null?'':'<div style="display:flex;justify-content:space-between;gap:10px;padding:4px 0"><span style="color:var(--muted)">'+l+'</span><b style="font-variant-numeric:tabular-nums">'+cobMi(v)+'</b></div>'; };
+    var fH=fr('Adiantamento lançado como receber (estornar)',f.adiantamento)+fr('Permuta (contábil, não cobrança)',f.permuta)+fr('Intragrupo (encontro de contas)',f.intragrupo)+fr('Baixa não lançada',f.ruido_baixa)+fr('Título velho nunca baixado (sanear)',f.residuo_morto);
+    // Casos de alto impacto (unificar filiais por CNPJ).
+    var cH=(d.casos||[]).map(function(c){
+      return '<div style="padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)">'+
+        '<div style="display:flex;justify-content:space-between;gap:8px"><b>'+esc(c.cliente)+'</b><span style="font-variant-numeric:tabular-nums;font-weight:600">'+cobMi(c.total)+'</span></div>'+
+        '<div style="font-size:12px;color:var(--muted);margin-top:2px">'+esc(c.nota)+'</div></div>'; }).join('');
+    return '<div class="ct">Inadimplência de cliente · apurado '+esc(d.data||'')+'</div>'+
+      '<div class="cv">'+cobMi(d.total)+'<small> · acionável agora '+cobMi(d.acionavel)+' ('+(d.acionavel_cli||0)+' clientes) · a vencer '+cobMi(d.avencer)+'</small></div>'+
+      (agH?cobHead('Por faixa de atraso (cliente vencido)')+'<div class="ecards">'+agH+'</div>':'')+
+      (mH?cobHead('Maiores acionáveis (por raiz de CNPJ)')+mH:'')+
+      (fH?cobHead('Falhas detectadas pelo app (sanear)')+fH:'')+
+      (cH?cobHead('Casos de alto impacto')+cH:'');
+  }
   function renderCobranca(){
-    var sec=$('cobSec'),box=$('cobBox'); if(!sec||!box) return;
-    if((state.co||'SKAL')!=='SKAL' || state.grupo){ sec.style.display='none'; box.innerHTML=''; return; }
+    // Home enxuta: a cobrança não fica mais exposta como card. Agora é o botão "Cobrança"
+    // que carrega os próprios números + a análise (openCobFull).
+    var sec=$('cobSec'),box=$('cobBox'); if(sec)sec.style.display='none'; if(box)box.innerHTML='';
+  }
+  function openCobFull(){
+    drawer.innerHTML='<div class="dh"><div class="di">💰</div><h3>Cobrança · inadimplência</h3><button class="x">✕</button></div>'+
+      '<div id="cobFullBox" class="resp think">‹ carregando a carteira…</div>';
+    backdrop.classList.add('show'); drawer.querySelector('.x').onclick=closeDrawer;
     fetch('/api/cobranca',{headers:AUTHTOK?{'x-radar-auth':AUTHTOK}:{}})
       .then(function(r){ return r.json(); })
       .then(function(d){
-        if((state.co||'SKAL')!=='SKAL' || state.grupo) return;
-        if(!d || d.ok===false){ sec.style.display='none'; box.innerHTML=''; return; }
-        sec.style.display='flex';
-        $('cobData').textContent=(d.acionavel?cobMi(d.acionavel)+' acionável':cobMi(d.total)+' em aberto');
-        // Aging da inadimplência de cliente (0-30, 31-60, 61-90, +90).
-        var agH=(d.aging||[]).filter(function(a){return Number(a.s)>0;}).map(function(a){
-          return '<div class="ecard"><div class="l">'+esc(a.faixa)+' d</div><div class="v">'+cobMi(a.s)+'</div></div>'; }).join('');
-        // Maiores acionáveis (valor vencido, por raiz de CNPJ).
-        var mH=(d.maiores||[]).map(function(m){
-          var b=Number(m.pv)>=40?cobBadge(m.pv+'% vencido'):'';
-          return cobRow(m.nome, b, cobMi(m.saldo)); }).join('');
-        // Falhas detectadas pelo app (inflam a carteira; não é cobrança de cliente).
-        var f=d.falhas||{}; var fr=function(l,v){ return v==null?'':'<div style="display:flex;justify-content:space-between;gap:10px;padding:4px 0"><span style="color:var(--muted)">'+l+'</span><b style="font-variant-numeric:tabular-nums">'+cobMi(v)+'</b></div>'; };
-        var fH=fr('Adiantamento lançado como receber (estornar)',f.adiantamento)+fr('Permuta (contábil, não cobrança)',f.permuta)+fr('Intragrupo (encontro de contas)',f.intragrupo)+fr('Baixa não lançada',f.ruido_baixa)+fr('Título velho nunca baixado (sanear)',f.residuo_morto);
-        // Casos de alto impacto (unificar filiais por CNPJ).
-        var cH=(d.casos||[]).map(function(c){
-          return '<div style="padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)">'+
-            '<div style="display:flex;justify-content:space-between;gap:8px"><b>'+esc(c.cliente)+'</b><span style="font-variant-numeric:tabular-nums;font-weight:600">'+cobMi(c.total)+'</span></div>'+
-            '<div style="font-size:12px;color:var(--muted);margin-top:2px">'+esc(c.nota)+'</div></div>'; }).join('');
-        box.innerHTML='<div class="cob-card" style="background:var(--card,#141821);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:16px;cursor:pointer">'+
-          '<div class="ct">Inadimplência de cliente · apurado '+esc(d.data||'')+'</div>'+
-          '<div class="cv">'+cobMi(d.total)+'<small> · acionável agora '+cobMi(d.acionavel)+' ('+(d.acionavel_cli||0)+' clientes) · a vencer '+cobMi(d.avencer)+'</small></div>'+
-          (agH?cobHead('Por faixa de atraso (cliente vencido)')+'<div class="ecards">'+agH+'</div>':'')+
-          (mH?cobHead('Maiores acionáveis (por raiz de CNPJ)')+mH:'')+
-          (fH?cobHead('Falhas detectadas pelo app (sanear)')+fH:'')+
-          (cH?cobHead('Casos de alto impacto')+cH:'')+
-          '<div class="cta">toque para a análise do R.A.D.A.R. ›</div></div>';
-        box.querySelector('.cob-card').onclick=function(){ openCobDrawer(d); };
-      }).catch(function(){ sec.style.display='none'; });
-  }
-  function openCobDrawer(d){
-    drawer.innerHTML='<div class="dh"><div class="di">💰</div><h3>Cobrança · tratativas</h3><button class="x">✕</button></div>'+
-      '<div class="resp think" id="cobResp">‹ consultando o R.A.D.A.R.…</div>';
-    backdrop.classList.add('show'); drawer.querySelector('.x').onclick=closeDrawer;
-    var q='Com a apuração do RM de 12/12/2026, resuma a cobrança da SKAL em 2 camadas: (1) para decidir — a inadimplência de cliente (R$ 1,91 mi, 77% no +90), o acionável agora (R$ 636 mil, 128 clientes) vs a dívida antiga travada, e as falhas a sanear (adiantamento R$ 1,64 mi lançado como receber, permuta, intragrupo, R$ 20,79 mi de título velho nunca baixado); (2) técnica — as 3 ações prioritárias da régua e a unificação de filiais por CNPJ (Engecopi, MRV, Rivello). Separe Fato/Recomendação.';
-    askBrain(q,function(t){ var r=$('cobResp'); if(r){ r.className='resp'; r.innerHTML=md(t);} });
+        var box=$('cobFullBox'); if(!box) return;
+        if(!d || d.ok===false){ box.className='resp'; box.innerHTML='Não consegui carregar a cobrança agora.'; return; }
+        box.className='resp'; box.innerHTML=cobCardInner(d)+'<div id="cobAI" class="resp think" style="margin-top:14px;padding:0">‹ análise do R.A.D.A.R.…</div>';
+        var q='Com a apuração do RM de 12/12/2026, resuma a cobrança da SKAL em 2 camadas: (1) para decidir — a inadimplência de cliente, o acionável agora vs a dívida antiga travada, e as falhas a sanear (adiantamento lançado como receber, permuta, intragrupo, título velho nunca baixado); (2) técnica — as 3 ações prioritárias da régua e a unificação de filiais por CNPJ (Engecopi, MRV, Rivello). Separe Fato/Recomendação. Não invente número — use só os que estão na carteira.';
+        askBrain(q,function(t){ var a=$('cobAI'); if(a){ a.className='resp'; a.innerHTML=md(t);} });
+      }).catch(function(){ var box=$('cobFullBox'); if(box){ box.className='resp'; box.innerHTML='Não consegui carregar a cobrança agora.'; } });
   }
 
   /* ---------- CONSELHO DE AGENTES (multiagente ao vivo) ---------- */
