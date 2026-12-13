@@ -513,7 +513,9 @@
   function paintCoord(html,t){
     var box=$('coordBox');if(!box)return;
     var w=t?new Date(t):new Date(),hh=('0'+w.getHours()).slice(-2)+':'+('0'+w.getMinutes()).slice(-2);
-    box.innerHTML='<div class="coord"><div class="cd-head"><span class="cd-dot" style="animation:none"></span>Briefing do Coordenador · '+(state.grupo?'Grupo':state.co)+'</div><div class="cd-body">'+html+'</div><div class="cd-foot">atualizado '+hh+' · toque para conversar e atualizar ›</div></div>';
+    // Home enxuta: na tela fica só o cartão compacto. O briefing completo (leitura por área,
+    // cruzamentos e prioridades) abre ao toque, em openCoordDrawer — o html completo fica guardado.
+    box.innerHTML='<div class="coord" style="cursor:pointer"><div class="cd-head"><span class="cd-dot" style="animation:none"></span>Briefing do Coordenador · '+(state.grupo?'Grupo':state.co)+'</div><div class="cd-foot" style="margin-top:5px">Leitura por área · cruzamentos · prioridades de hoje — atualizado '+hh+' · toque para abrir ›</div></div>';
     var el=box.querySelector('.coord');if(el)el.onclick=openCoordDrawer;
   }
   function fetchCoord(){
@@ -724,19 +726,10 @@
     return d;
   }
   function renderVigia(){
-    var sec=$('vigiaSec'),box=$('vigiaBox'); if(!sec||!box) return;
-    var coName=state.co||'SKAL';
-    fetch('/api/events?empresa='+encodeURIComponent(coName),{headers:AUTHTOK?{'x-radar-auth':AUTHTOK}:{}})
-      .then(function(r){return r.json();}).then(function(j){
-        if((state.co||'SKAL')!==coName || state.grupo) return;
-        var evs=(j&&j.eventos)||[];
-        if(!evs.length && !vigiaScanning){ sec.style.display='none'; box.innerHTML=''; return; }
-        sec.style.display='flex';
-        $('vigiaCount').textContent=(evs.length?evs.length+(evs.length>1?' achados':' achado'):'analisando…');
-        box.innerHTML='';
-        evs.forEach(function(e){ box.appendChild(vigMap(e)); });
-        if(vigiaScanning){ var l=document.createElement('div'); l.className='vigload'; l.innerHTML='<span class="cd-dot"></span>Vigia varrendo toda a empresa com IA…'; box.appendChild(l); }
-      }).catch(function(){});
+    // Home enxuta: o Vigia não fica mais como parede de achados. Vinham repetidos e,
+    // pior, de uma base antiga (setembro) que não acompanhava os números atuais.
+    // A detecção proativa segue viva no Coordenador, no Conselho e no relatório de cada botão.
+    var sec=$('vigiaSec'),box=$('vigiaBox'); if(sec)sec.style.display='none'; if(box)box.innerHTML='';
   }
 
   /* ---------- COBRANÇA · tratativas do app (lê /api/cobranca sobre a base completa) ---------- */
