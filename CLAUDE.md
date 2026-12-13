@@ -20,11 +20,21 @@ Fonte única da identidade: **[`PROMPT-MESTRE-JARVIS.md`](./PROMPT-MESTRE-JARVIS
 
 PWA vanilla-JS + funções serverless (Node, sem npm no deploy) que virou um **Business OS
 proativo**: percebe (vigia), debate (Conselho de agentes) e recomenda, sobre os dados reais
-da SKAL num banco de verdade.
+da SKAL.
+
+> ## ⚠️ NEON NÃO É USADO (dez/2026) — regra dura
+> O Jorge **nunca operou o Neon**. O app **sempre rodou nos literais escritos no próprio código**
+> (`api/data.js` para a tela inteira — KPIs, briefing, Vigia, gráficos; `api/_cobranca.js` para a
+> cobrança). **O que aparece na tela = `data.js`.** `DATABASE_URL`/Neon ficam vazios, então todo
+> `overlayFromDB`/`dbcheck` cai no literal por padrão.
+> - **Atualizar o app = editar os literais no código e publicar.** NÃO existe "carregar no Neon",
+>   migração nem seed no fluxo do Jorge. **Nunca** propor isso de novo (custou um dia inteiro).
+> - O código Neon (`_neon.js`, `overlayFromDB`, `backend/migrations/*.sql`) é **dormente** — não
+>   apagar às cegas (no-op sem `DATABASE_URL`), mas não é por onde os dados entram.
 
 - **Repo:** `jorgeguill/SIGA---AREIA-E-LEO-` (redireciona p/ `jorgeguill/jarvis-corporativo`). Subpasta que a Vercel serve: **`painel-vercel/`**.
 - **Vercel:** projeto **`jarvis-radar`**, time **`siga-kalfix`** (`team_GcUWH8OVBZpk4n8dSDgPhhrt`), plano **hobby**. Produção: **`https://jarvis-radar.vercel.app`** (painel em `/m`).
-- **Banco:** **Neon** (Postgres serverless) via cliente HTTP artesanal (`api/_neon.js`, sem npm). Tabelas em `backend/migrations/001_init.sql`. `fato` usa **`NULLS NOT DISTINCT`** no UNIQUE (a maioria dos fatos tem `unidade_id` NULL).
+- **Dados (de verdade):** literais no código. `api/data.js` = tudo da tela; `api/_cobranca.js` = cobrança (ACOMPCOB + carteira por cliente). `api/cobranca.js` serve isso público, igual `/api/data`. **Sem banco externo.**
 - **Fluxo de trabalho:** branch **`claude/jarvis-corporativo-jorge-musja7`** → PR → **squash-merge no `main`** → Vercel faz deploy automático (~1-2 min). Após squash, `force-with-lease` na branch é ok (ela só tinha história já mesclada).
 
 ### Endpoints (`painel-vercel/api/`)
@@ -58,7 +68,7 @@ Opcionais: `GEMINI_MODELS_FLASH`/`GEMINI_MODELS_PRO`, `ANTHROPIC_MODEL_FLASH` (p
 `claude-sonnet-5`) / `ANTHROPIC_MODEL_PRO` (padrão `claude-opus-5`).
 
 ### `backend/` = só REFERÊNCIA (não é deployado)
-Guarda o schema (`migrations/001_init.sql`), o seed que o Jorge rodou no Neon
+Guarda o schema (`migrations/001_init.sql`) e um seed de referência (o Jorge NÃO rodou no Neon — ver aviso no topo)
 (`seed/backfill.sql`) e os testes (`test/detectors.test.js`). As cópias `backend/api` e
 `backend/lib` são **duplicatas mortas** da lógica que hoje vive em `painel-vercel/`.
 O detector vivo é `painel-vercel/lib/detectors.js`.
@@ -71,7 +81,7 @@ O detector vivo é `painel-vercel/lib/detectors.js`.
   falha. **Quem testa em produção é o Jorge**, abrindo as URLs. Diagnóstico é via `/api/dbcheck`
   e `/api/aicheck` (ele manda print).
 - `git push`/`fetch` por HTTPS **funciona**. GitHub via MCP (`mcp__github__*`) funciona.
-- Escrever no Neon a partir daqui é bloqueado → migração/seed roda no **navegador do Jorge** (SQL editor do Neon).
+- **Esqueça o Neon** (ver aviso no topo): não há migração/seed no fluxo. Atualizar dados = editar os literais (`data.js`/`_cobranca.js`) e publicar.
 
 ## Dados-âncora da SKAL (valores em uso — confirmar contra ERP)
 Faturamento médio ~**R$ 2,9 mi/mês** (meses futuros ainda faturam). Folha líquida ~**R$ 124,3 mil**
