@@ -58,7 +58,7 @@ var TOP = [
 ];
 var NOTAS = [
   'KALFIX (R$ 78,1k, 0 vencido) é COLIGADA do grupo — intragrupo, não mau pagador de mercado.',
-  'Jorge Guilherme Costa Ferreira (R$ 47,6k, 100% vencido) é o SÓCIO — conta de sócio, tratar à parte, não inadimplência de cliente.',
+  'Jorge Guilherme Costa Ferreira (R$ 47,6k, 100% vencido) é DIRETOR/gestor do grupo (NÃO é sócio — o sócio é Franklin Kalume, 99,77%) — conta de diretor, tratar à parte, não inadimplência de cliente.',
   'F. A. Lima Extração de Areia (R$ 285,3k, 100% vencido) é TAMBÉM FORNECEDOR de areia (~R$ 108k a pagar) — cabe ENCONTRO DE CONTAS / permuta, não só cobrança.'
 ];
 
