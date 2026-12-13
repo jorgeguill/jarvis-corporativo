@@ -35,11 +35,17 @@ module.exports = async (req, res) => {
     var vencidoTop = maiores.reduce(function(a,c){ return a + num(c.saldo); }, 0);
     var payload = {
       ok: true,
-      fonte: 'snapshot',
-      data: H.data,                 // retrato ACOMPCOB
-      cart: lit.CORTE_CART,         // snapshot da carteira por cliente
-      total: num(H.total),          // inadimplência total do retrato
+      fonte: 'rm',                  // apurado do RM (literais computados), sem banco externo
+      data: H.data,                 // data da apuração
+      cart: lit.CORTE_CART,
+      total: num(H.total),          // inadimplência de cliente (vencido em aberto)
       aging: aging,
+      acionavel: num(lit.ACIONAVEL),
+      acionavel_tit: num(lit.ACIONAVEL_TIT),
+      acionavel_cli: num(lit.ACIONAVEL_CLI),
+      avencer: num(lit.AVENCER),
+      avencer_tit: num(lit.AVENCER_TIT),
+      falhas: lit.FALHAS || {},
       maiores: maiores,
       vencido_top: Math.round(vencidoTop*100)/100,
       casos: (lit.CASOS || []).map(function(c){ return { cliente:c.cliente, total:num(c.total), nota:c.nota }; }),
