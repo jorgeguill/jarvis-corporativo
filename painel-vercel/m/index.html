@@ -291,7 +291,7 @@
     <div class="sec" id="vigiaSec" style="display:none"><h2>Vigia · detectado sozinho</h2><span class="c" id="vigiaCount"></span></div>
     <div class="feed" id="vigiaBox"></div>
 
-    <div class="sec" id="cobSec" style="display:none"><h2>Cobrança · tratativas do app</h2><span class="c" id="cobData"></span></div>
+    <div class="sec" id="cobSec" style="display:none"><h2>Cobrança · inadimplência</h2><span class="c" id="cobData"></span></div>
     <div id="cobBox"></div>
 
     <div class="sec" id="entradasSec"><h2>Entradas do dia</h2><span class="c" id="entData"></span></div>
@@ -753,42 +753,30 @@
     var sec=$('cobSec'),box=$('cobBox'); if(!sec||!box) return;
     if((state.co||'SKAL')!=='SKAL' || state.grupo){ sec.style.display='none'; box.innerHTML=''; return; }
     fetch('/api/cobranca',{headers:AUTHTOK?{'x-radar-auth':AUTHTOK}:{}})
-      .then(function(r){ if(r.status===401){ return {ok:false}; } return r.json(); })
+      .then(function(r){ return r.json(); })
       .then(function(d){
         if((state.co||'SKAL')!=='SKAL' || state.grupo) return;
         if(!d || d.ok===false){ sec.style.display='none'; box.innerHTML=''; return; }
         sec.style.display='flex';
-        if(d.fonte!=='neon'){
-          $('cobData').textContent='snapshot';
-          box.innerHTML='<div class="ev" style="cursor:default;border-left-color:var(--gold)"><div class="tp" style="color:var(--gold)">Base completa ainda não carregada</div>'+
-            '<div class="tt">Carregue o titulos.csv no Neon (migração 003) e o app passa a tratar a lista inteira aqui — unificando filiais por CNPJ e detectando as falhas. Mostrando o snapshot atual.</div></div>';
-          box.querySelector('.ev').style.cursor='pointer';
-          box.querySelector('.ev').onclick=function(){ openCobDrawer(d); };
-          return;
-        }
-        $('cobData').textContent=cobMi(d.acionavel_total)+' acionável';
-        var ordem=['0-30','31-60','61-90','91-180','181-365','+365'];
-        var ag={}; (d.aging||[]).forEach(function(a){ ag[a.faixa]={n:Number(a.n),s:Number(a.s)}; });
-        var agH=ordem.filter(function(f){return ag[f];}).map(function(f){
-          return '<div class="ecard"><div class="l">'+f+' d</div><div class="v">'+cobMi(ag[f].s)+'</div><div class="l" style="opacity:.6">'+ag[f].n+' tít</div></div>'; }).join('');
-        var gH=(d.grupos||[]).slice(0,8).map(function(g){
-          var b=Number(g.nraiz)>1?cobBadge(g.nraiz+' CNPJs (grupo)'):(Number(g.ndoc)>1?cobBadge(g.ndoc+' CNPJs'):'');
-          return cobRow(g.nome||g.grupo_key, b, cobMi(g.saldo)); }).join('');
-        var filH=(d.filiais||[]).map(function(x){ return cobRow(x.nome, cobBadge(x.ndoc+' filiais'), cobMi(x.saldo)); }).join('');
-        var f=d.falhas||{}; var fl='';
-        function fr(lbl,val){ if(val==null) return ''; return '<div style="display:flex;justify-content:space-between;gap:10px;padding:4px 0"><span style="color:var(--muted)">'+lbl+'</span><b style="font-variant-numeric:tabular-nums">'+cobMi(val)+'</b></div>'; }
-        fl+=fr('Adiantamento lançado como receber (estornar)',f.adiant_val);
-        fl+=fr('Baixa não lançada / já pago',f.ruido_val);
-        fl+=fr('Permuta (contábil, não cobrança)',f.perm_val);
-        fl+=fr('Intragrupo (encontro de contas)',f.intra_val);
-        fl+=fr('NG em aberto (sequência própria, não casar com NFe)',f.ng_val);
+        $('cobData').textContent=cobMi(d.total)+' em aberto';
+        // Aging do retrato (0-30, 31-60, 61-90, +90).
+        var agH=(d.aging||[]).filter(function(a){return Number(a.s)>0;}).map(function(a){
+          return '<div class="ecard"><div class="l">'+esc(a.faixa)+' d</div><div class="v">'+cobMi(a.s)+'</div></div>'; }).join('');
+        // Maiores devedores pelo VALOR VENCIDO (o acionável de verdade).
+        var mH=(d.maiores||[]).map(function(m){
+          var b=Number(m.pv)>=80?cobBadge(m.pv+'% vencido'):(Number(m.pv)>=40?cobBadge(m.pv+'% vencido'):'');
+          return cobRow(m.nome, b, cobMi(m.saldo)); }).join('');
+        // 3 casos a tratar à parte (não régua comum).
+        var cH=(d.casos||[]).map(function(c){
+          return '<div style="padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)">'+
+            '<div style="display:flex;justify-content:space-between;gap:8px"><b>'+esc(c.cliente)+'</b><span style="font-variant-numeric:tabular-nums;font-weight:600">'+cobMi(c.total)+'</span></div>'+
+            '<div style="font-size:12px;color:var(--muted);margin-top:2px">'+esc(c.nota)+'</div></div>'; }).join('');
         box.innerHTML='<div class="cob-card" style="background:var(--card,#141821);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:16px;cursor:pointer">'+
-          '<div class="ct">Acionável agora</div>'+
-          '<div class="cv">'+cobMi(d.acionavel_total)+'<small> · '+(d.grupos||[]).length+' clientes · '+d.titulos+' títulos na base</small></div>'+
-          (agH?cobHead('Régua por faixa de atraso')+'<div class="ecards">'+agH+'</div>':'')+
-          (gH?cobHead('Maiores (unificado por cliente · CNPJs)')+gH:'')+
-          (filH?cobHead('Filiais unificadas (mesma raiz de CNPJ)')+filH:'')+
-          (fl?cobHead('Falhas detectadas pelo app')+fl:'')+
+          '<div class="ct">Inadimplência · retrato '+esc(d.data||'')+'</div>'+
+          '<div class="cv">'+cobMi(d.total)+'<small> · maiores vencidos somam '+cobMi(d.vencido_top)+'</small></div>'+
+          (agH?cobHead('Por faixa de atraso')+'<div class="ecards">'+agH+'</div>':'')+
+          (mH?cobHead('Maiores devedores (valor vencido)')+mH:'')+
+          (cH?cobHead('3 casos à parte (não régua comum)')+cH:'')+
           '<div class="cta">toque para a análise do R.A.D.A.R. ›</div></div>';
         box.querySelector('.cob-card').onclick=function(){ openCobDrawer(d); };
       }).catch(function(){ sec.style.display='none'; });
@@ -797,9 +785,7 @@
     drawer.innerHTML='<div class="dh"><div class="di">💰</div><h3>Cobrança · tratativas</h3><button class="x">✕</button></div>'+
       '<div class="resp think" id="cobResp">‹ consultando o R.A.D.A.R.…</div>';
     backdrop.classList.add('show'); drawer.querySelector('.x').onclick=closeDrawer;
-    var q = (d&&d.fonte==='neon')
-      ? 'Com base na cobrança acionável da SKAL (lista completa no banco), resuma em 2 camadas: (1) para decidir — quanto é realmente acionável agora, o que é falha a corrigir (adiantamento mal-lançado, baixa não lançada, permuta, intragrupo) e os maiores clientes unificados por CNPJ; (2) técnica — as 3 ações prioritárias da régua. Separe Fato/Recomendação.'
-      : 'Explique a situação atual da cobrança da SKAL e as 3 ações prioritárias da régua.';
+    var q='Resuma a cobrança da SKAL em 2 camadas: (1) para decidir — a inadimplência total, o que é dívida antiga travada (+90) vs nova entrando (0-30), os 3 casos à parte (MRV judicial, Vanguarda permuta, Rivello nova permuta) e os maiores devedores por valor vencido; (2) técnica — as 3 ações prioritárias da régua. Separe Fato/Recomendação.';
     askBrain(q,function(t){ var r=$('cobResp'); if(r){ r.className='resp'; r.innerHTML=md(t);} });
   }
 
