@@ -94,6 +94,7 @@ const crypto = require("crypto");
 const RADAR_DATA = require("./data");
 const COB = require("./_cobranca");
 const VEND = require("./_vendas");
+const PAG = require("./_pagar");
 const FOLHA = require("./_folha");
 const AREIA = require("./_areia");
 
@@ -133,6 +134,7 @@ async function liveContext(co, grupo){
   // Carteira a receber POR CLIENTE (só SKAL) — para a Cobrança nomear devedores/críticos.
   if(key === "SKAL"){ try { L.push(""); L.push(COB.bloco()); } catch(e){} }
   if(key === "SKAL"){ try { L.push(""); L.push(VEND.bloco()); } catch(e){} }
+  if(key === "SKAL"){ try { L.push(""); L.push(PAG.bloco()); } catch(e){} }
   if(key === "SKAL"){ try { L.push(""); L.push(FOLHA.bloco()); } catch(e){} }
   if(key === "SKAL"){ try { L.push(""); L.push(AREIA.bloco()); } catch(e){} }
   var F = payload.FORNO;
